@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# 临时/中间产物
+*.__tmp__.docx
+*.__tmp__.pdf
+
+# 真实简历与产出物（隐私，切勿提交）
+output/
+*.docx
+*.pdf
+# 例外：允许 sample 目录下的说明文档
+!sample/**
