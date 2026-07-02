@@ -1,85 +1,144 @@
 ---
 name: resume-jd-match
 description: >
-  基于用户提供的 JD（岗位描述）和简历文件，产出「岗位匹配分析报告 + 优化后的简历源文件 + 优化简历 PDF」求职三件套。
-  当用户粘贴一段 JD 并希望分析岗位匹配度、优化/润色简历、或做内部转岗（内转）投递准备时，务必使用本 skill——即使用户只是说
-  "帮我匹配""匹配 JD""分析这个岗位""看这个岗位适不适合我""帮我改改简历""润色一下简历""内转能投吗""投这个岗位"等泛化表达也应触发。
-  本 skill 覆盖 JD 解析→多维匹配评分→项目重组与增强建议→按原文风格改写 docx 简历→渲染 PDF 的完整流程，
-  并严格保持原文件排版、标注修改来源、不虚构数据、对不明确处先问后改。
-  不触发场景：纯粹改写一段自然语言 prompt（用 prompt-optimizer）；生成 PPT/PDF 报告但与简历无关；单纯的 JD 招聘信息抓取。
+  数据驱动的求职工具链：简历录入 → 结构化存储 → JD 多维评分 → 可视化 HTML 简历 + 匹配报告 + PDF。
+  当用户粘贴一段 JD 并希望分析岗位匹配度、优化/润色简历、或做投递准备时触发。
+  触发词："帮我匹配""匹配 JD""分析这个岗位""帮我改简历""润色简历""投这个岗位""录入简历""更新简历"等。
+  不触发：纯 prompt 改写；与简历无关的 PPT/PDF 生成。
 ---
 
-# Resume ↔ JD 匹配与优化（求职三件套）
+# Resume ↔ JD 匹配与优化（数据驱动版）
 
-面向求职者：输入一份 JD + 一份简历源文件，产出可直接投递的三件套。你（模型）作为**主编排**，按下面 5 个阶段顺序推进，每个阶段的详细方法在 `references/` 下，需要时再读取。
+**核心转变**：简历不再是一份 docx 文件，而是一套结构化数据。所有产出（HTML 简历、PDF、匹配报告）都从数据生成，通过 git 管理版本。
 
-## 核心原则（贯穿所有阶段，务必遵守）
+> 脚本目录：`~/.config/opencode/skills/resume-jd-match/scripts/`
+> 参考目录：`~/.config/opencode/skills/resume-jd-match/references/`
 
-这些约束是这个 skill 存在的意义——求职者赌上的是真实的面试机会，一处虚构就可能在面试中翻车。
-
-1. **不虚构**：只能基于简历原文做"客观延伸"（把"负责后端开发"扩展为"负责 X 模块后端开发，支撑 Y 业务"，前提是 Y 在原文出现过）。绝不新增原文没有的项目、客户、公司、数字、指标。
-2. **先问后改**：遇到原文不明确的关键信息（项目规模、角色权重、缺失的量化数据、模糊时间线），必须用 `ask_user_question` 先问用户确认，拿到答复再写入。这是硬约束，不要为了"完成任务"而擅自填数字。
-3. **可解释**：所有评分都要给依据——命中的关键词、能力映射、语义对应关系。不要给一个孤零零的百分比。
-4. **格式保真**：改写严格保持原文件排版（字体、标题层级、列表符号、分段、分页）。docx 用原地改段落文本的方式，不重建文档。
-5. **标注来源**：润色报告里对每处改写标注它来自原文哪个段落/模块，让用户能核对。
-
-## 前置检查
-
-开始前确认两样输入：
-- **JD 文本**：用户粘贴的岗位描述。可能带格式噪声（网页复制的空行、图标字符），解析阶段负责清洗。
-- **简历源文件**：默认在 `/Users/zhouchenyue/resume-forge`；若没有，问用户路径。当前已知用户简历常在 `/Users/zhouchenyue/Downloads/`。确认扩展名（.docx / .pdf / .txt）——这决定改写与渲染方式。
-
-用 `todo_write` 建立 5 阶段任务清单，逐段推进并即时勾掉。
-
-## 阶段流程
-
-### [1] JD 解析 → 读 `references/jd-analyzer.md`
-清洗 JD 噪声，抽取结构化字段：岗位、公司、核心能力[]、必备技能[]、加分项[]、软技能[]。输出一个结构化 JD 对象，供后续所有阶段引用。
-
-### [2] 多维匹配评分 → 读 `references/resume-matcher.md`
-解析简历内容，与结构化 JD 做匹配：
-- 整体匹配度 0–100%，附命中/缺失项
-- 逐个项目独立打分 + 命中说明
-- 命中关键词[] / 缺失关键词[] 矩阵
-每个分数都要写清依据。
-
-### [3] 重组 + 增强建议 → 读 `references/resume-advisor.md`
-- **JD 能力凝练**：把 JD 散落的职责/要求凝练成几条核心能力标签，合并同类项（如"沙盒实验""效果看板""数据迭代"可并为「效果可量化与数据驱动」）。这组标签既是分组依据，也是简历改写要向其靠拢的关键词。
-- **项目分类（2–3 大类）**：按能力主线把所有项目归到 2–3 个大类下（如「AI Agent 与工作流构建」「产品全流程与交付」「评测体系与数据度量」），每个项目标注对该 JD 的匹配度，类内按匹配度高→低排。
-- **项目重组**：给出至少 1 种备选叙事顺序，说明为何这样排更能突出 JD 所需能力。
-- **项目增强**：对覆盖不足的 JD 要求，逐项说明要补的维度（量化指标、技术栈、场景细节），给出至少 3 条具体草稿模板。
-- 遇到不明确处 → 在这里集中向用户提问（`ask_user_question`），拿到答复再进阶段 4。
-
-### [4] 按原文风格改写简历 → 读 `references/resume-rewriter.md` + 用 `scripts/docx_rewrite.py`
-基于阶段 3 确认后的建议，改写简历源文件，保持排版。两类改动：
-- **叙事升级**：每个项目描述向 JD 凝练出的能力词靠拢改写（`replace` 子串模式，保留加粗）。
-- **项目分类落地**：在项目经历区插入 2–3 个分类小标题，把项目按类归拢排序。docx 结构性调整用 `scripts/docx_reorder.py`（若无则参考 rewriter.md 的分类插入法）。
-
-### [5] 渲染 PDF + 打包 → 用 `scripts/render_pdf.py` 和 `scripts/render_report_pdf.py`
-- 简历源文件 → PDF：`scripts/render_pdf.py`（LibreOffice 渲染 docx）
-- **匹配报告 md → PDF**：`scripts/render_report_pdf.py`（pandoc 把 md 转 docx，再由 LibreOffice 渲染 PDF，中文友好、无需 LaTeX）
-
-## 输出目录：公司-部门-岗位-序列号 文件夹
-
-所有产出物统一放进一个按 **`公司-部门-岗位-序列号`** 命名的文件夹（序列号如有，无则省略末段）：
+## 数据架构
 
 ```
-/Users/zhouchenyue/resume-forge/output/百度-流程效能组-AI产品经理-J101301/
-  ├── optimized_resume.docx
-  ├── match_report.md
-  ├── match_report.pdf
-  └── optimized_resume.pdf
+{工作目录}/data/
+  profiles/{人名}/
+    profile.json          # 个人信息 + 技能 + 教育 + 工作经历
+    projects.json         # 项目经历列表（每个项目有独立 ID）
+    jd_scores/
+      {jd_id}.json        # 单个 JD 的评分（含每个项目 0-100 分）
+  .git/                   # 版本管理
 ```
 
-- 公司名 JD 常缺失：内转场景默认公司=百度；若无法判断则用 `ask_user_question` 问，不要臆断。
-- 文件名内部用固定英文名（optimized_resume / match_report），岗位信息体现在文件夹名即可，避免中文文件名过长。
+## 核心原则（不变）
 
-## 验收自检（交付前逐条核对）
+1. **不虚构**：只基于原文做客观延伸，绝不新增原文没有的项目/客户/数字
+2. **先问后改**：不明确处用 `question` 工具确认后再写入
+3. **可解释**：所有评分附依据（命中关键词、能力映射）
+4. **格式保真**：HTML 简历保持专业排版，A4 友好，1-3 页
 
-- [ ] 三个文件都生成且能打开
-- [ ] 每个评分都附命中关键词/依据
-- [ ] 优化后简历排版与原文视觉一致
-- [ ] 所有新增/修改内容标注了原文出处
-- [ ] 不明确内容都已提问确认，没有凭空造的数字
-- [ ] 重组建议给了 ≥1 种备选叙事顺序
-- [ ] 需新增内容处给了 ≥3 条具体模板
+## 工作流程
+
+### 阶段 0：简历录入（首次或更新）
+
+用户提供 .docx 简历 → 用 `scripts/data_manager.py ingest` 录入：
+
+```bash
+python scripts/data_manager.py ingest --src <简历.docx> --name <人名> --data-dir ./data
+```
+
+脚本自动解析：个人信息、技能（含等级）、项目经历（STAR 结构 + 自动标签提取）、工作经历、教育经历。录入后数据持久化，后续所有阶段直接从数据取用。
+
+用 `data_manager.py show <人名>` 验证录入结果。如需补充或修改项目，直接编辑 `projects.json`。
+
+### 阶段 1：JD 解析 → 读 `references/jd-analyzer.md`
+
+清洗 JD 噪声，提取结构化字段（岗位/公司/必备技能/加分项/关键词）。
+
+### 阶段 2：多维匹配评分 → 读 `references/resume-matcher.md`
+
+从 `projects.json` 读取项目，逐个与 JD 做匹配评分（0-100）。产出评分 JSON：
+
+```json
+{
+  "jd_id": "<company-position-level slug>",
+  "company": "...", "position": "...", "level": "...",
+  "overall_score": 84,
+  "dimensions": {
+    "required_skills": {"score": 96, "weight": 0.4},
+    "responsibilities": {"score": 97, "weight": 0.3},
+    "bonus": {"score": 33, "weight": 0.2},
+    "soft_skills": {"score": 95, "weight": 0.1}
+  },
+  "project_scores": {
+    "p001": {"score": 95, "matched": ["AI Agent", "RAG"], "reason": "..."},
+    "p002": {"score": 78, "matched": ["RAG"], "reason": "..."}
+  },
+  "keywords": {"hits": [...], "misses": [...]},
+  "categories": [
+    {"title": "一、AI Agent 与智能化落地", "project_ids": ["p001", "p002"]},
+    {"title": "二、AI 应用与数据驱动交付", "project_ids": ["p003"]}
+  ]
+}
+```
+
+保存到数据层：`data_manager.py save-scores --name <人名> --jd <scores.json>`
+
+### 阶段 3：重组 + 增强 → 读 `references/resume-advisor.md`
+
+基于评分产出：JD 能力凝练、项目分类（2-3 大类）、重组方案、增强建议（每处 ≥3 条草稿）。不明确处用 `question` 集中提问。
+
+### 阶段 4：生成产出物（简历 + 报告，职责分离）
+
+**两条独立产线，从同一份数据生成，互不污染：**
+
+#### A. 简历（给 HR 看）→ `html_resume_gen.py`
+
+```bash
+python scripts/html_resume_gen.py --name <人名> --data-dir ./data --jd <jd_id> --out output/resume.html
+```
+
+简历职责：**美观、专业、信息密集**。不含任何匹配度分析图表。
+JD 优化是无形的：项目按匹配度重排 + 分类归拢 + 描述关键词增强。看起来就是一份精心排版的专业简历。
+
+#### B. 匹配报告（给自己看）→ `html_report_gen.py`
+
+```bash
+python scripts/html_report_gen.py --name <人名> --data-dir ./data --jd <jd_id> --out output/report.html
+```
+
+报告职责：**数据可视化、匹配度分析**。这是你的求职决策仪表盘。
+包含：整体匹配环形图、维度评分条、能力雷达图、项目评分卡片、关键词命中云图、差距与风险分析。
+
+### 阶段 5：渲染 PDF
+
+```bash
+# 简历 HTML → PDF
+python scripts/html_to_pdf.py output/resume.html --out output/resume.pdf
+# 报告 HTML → PDF
+python scripts/html_to_pdf.py output/report.html --out output/report.pdf
+```
+
+### 阶段 6：Git 版本管理
+
+```bash
+python scripts/data_manager.py git-init --data-dir ./data       # 首次初始化
+python scripts/data_manager.py git-save "智链科技-AIAgent-P6 评分" --data-dir ./data
+```
+
+每次评分或简历更新后自动提交，便于追溯变更历史。
+
+## 输出目录
+
+```
+output/{公司-部门-岗位-层级}/
+  ├── optimized_resume.html    ← 专业简历 HTML（美观，给HR看）
+  ├── optimized_resume.pdf     ← PDF 版
+  ├── match_report.html        ← 可视化报告 HTML（图表，给自己看）
+  └── match_report.pdf         ← 报告 PDF
+```
+
+## 验收自检
+
+- [ ] 录入数据完整（profile.json + projects.json 可 `show` 验证）
+- [ ] 每个项目有 0-100 评分且附依据
+- [ ] HTML 简历 A4 排版正常，1-3 页
+- [ ] JD 优化版含评分徽章 + 分类重排 + 匹配概览图
+- [ ] 不明确内容已提问确认
+- [ ] 数据已 git 提交
