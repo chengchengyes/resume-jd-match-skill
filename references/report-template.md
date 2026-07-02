@@ -1,6 +1,6 @@
 # 匹配分析报告模板
 
-写到 `output/[岗位简称]_match_report.md`。这是给求职者自己看的决策与核对文档，要有理有据、可核对。用下面结构：
+写到 `output/[文件夹]/match_report.md`。这是给求职者自己看的决策与核对文档，要有理有据、可核对。用下面结构：
 
 ```markdown
 # [岗位简称] 岗位匹配分析报告
@@ -63,9 +63,10 @@
 | 个人简介第2句 | "..." | "..." | 客观延伸+关键词对齐 | 必备技能X |
 
 ## 八、交付文件
-- 优化后简历源文件：`[岗位简称]_optimized_resume.docx`
-- 本报告：`[岗位简称]_match_report.md`
-- 优化简历 PDF：`[岗位简称]_optimized_resume.pdf`
+- 优化后简历源文件：`optimized_resume.docx`
+- 本报告：`match_report.md`
+- 优化简历 PDF：`optimized_resume.pdf`
+- 报告 PDF：`match_report.pdf`
 ```
 
 报告也可另存 PDF（复用 render_pdf.py 或从 md 渲染），但 md 是主交付。
